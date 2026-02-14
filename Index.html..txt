@@ -1,0 +1,323 @@
+import React, { useState, useEffect } from 'react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'firebase/auth';
+import { getFirestore, collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { ShoppingCart, User, Calendar, Phone, Copy, CheckCircle, Coffee, MapPin, Info, ArrowRight, Star } from 'lucide-react';
+
+// Firebase Configuration
+const firebaseConfig = JSON.parse(__firebase_config);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'cafein-space-pro';
+
+const App = () => {
+  const [user, setUser] = useState(null);
+  const [step, setStep] = useState('login'); // login, home, menu, reserve, payment, success
+  const [loading, setLoading] = useState(false);
+  const [customer, setCustomer] = useState({ name: '', phone: '', dob: '' });
+  const [cart, setCart] = useState([]);
+  const [selectedSeat, setSelectedSeat] = useState(null);
+
+  // Authentication Setup
+  useEffect(() => {
+    const initAuth = async () => {
+      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+        await signInWithCustomToken(auth, __initial_auth_token);
+      } else {
+        await signInAnonymously(auth);
+      }
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, setUser);
+    return () => unsubscribe();
+  }, []);
+
+  const menuItems = [
+    { id: 1, name: 'اسپرسو دوبل', price: 65000, desc: '۱۰۰٪ عربیکا، رست تیره تخصصی', icon: '☕' },
+    { id: 2, name: 'آیس لاته', price: 88000, desc: 'قهوه سرد با شیر تازه محلی', icon: '🥤' },
+    { id: 3, name: 'تست آووکادو', price: 145000, desc: 'نان تست سبوس‌دار با چاشنی کافه!', icon: '🥑' },
+    { id: 4, name: 'چیزکیک نیویورکی', price: 95000, desc: 'با سس میوه‌های جنگلی تازه', icon: '🍰' },
+  ];
+
+  const totalAmount = cart.reduce((sum, item) => sum + item.price, 0);
+
+  // Actions
+  const handleStart = async (e) => {
+    e.preventDefault();
+    if (!user) return;
+    setLoading(true);
+    try {
+      // Save customer to Firestore
+      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'customers'), {
+        name: customer.name,
+        phone: customer.phone,
+        dob: customer.dob,
+        uid: user.uid,
+        joinedAt: serverTimestamp()
+      });
+      setStep('home');
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleFinalize = async () => {
+    if (!user) return;
+    setLoading(true);
+    try {
+      const orderPayload = {
+        customerName: customer.name,
+        customerPhone: customer.phone,
+        items: cart,
+        total: totalAmount,
+        seat: selectedSeat,
+        status: 'awaiting_confirmation',
+        managerContact: 'arashyosefi768@gmail.com',
+        managerPhone: '09011117864',
+        createdAt: serverTimestamp()
+      };
+      
+      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'orders'), orderPayload);
+      setStep('success');
+    } catch (err) {
+      alert("خطا در ثبت نهایی.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const addToCart = (item) => setCart([...cart, item]);
+
+  // UI Views
+  if (step === 'login') {
+    return (
+      <div className="min-h-screen bg-[#111111] flex flex-col items-center justify-center p-6 text-white" dir="rtl">
+        <div className="w-full max-w-sm bg-[#1a1a1a] border border-white/5 p-8 rounded-[2.5rem] shadow-2xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-32 h-32 bg-blue-600/10 blur-3xl"></div>
+          <div className="text-center mb-8 relative z-10">
+            <div className="w-20 h-20 bg-white rounded-full mx-auto mb-4 flex items-center justify-center p-2">
+               <img src="https://placehold.co/200x200/FFFFFF/000000?text=CAFE!N" alt="Logo" className="w-full" />
+            </div>
+            <h1 className="text-2xl font-bold tracking-widest">CAFE!N <span className="text-blue-500">SPACE</span></h1>
+            <p className="text-[10px] text-stone-500 mt-2 uppercase tracking-widest">Industrial Coffee Experience</p>
+          </div>
+          
+          <form onSubmit={handleStart} className="space-y-4 relative z-10">
+            <div className="space-y-1">
+              <label className="text-[10px] text-stone-500 mr-2">نام و نام خانوادگی</label>
+              <input 
+                required className="w-full bg-[#222] border-none p-4 rounded-2xl outline-none focus:ring-2 ring-blue-600 transition-all"
+                placeholder="آرش یوسفی"
+                onChange={e => setCustomer({...customer, name: e.target.value})}
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[10px] text-stone-500 mr-2">شماره تماس</label>
+              <input 
+                required type="tel" dir="ltr"
+                className="w-full bg-[#222] border-none p-4 rounded-2xl outline-none focus:ring-2 ring-blue-600 transition-all text-right"
+                placeholder="0912XXXXXXX"
+                onChange={e => setCustomer({...customer, phone: e.target.value})}
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[10px] text-stone-500 mr-2">تاریخ تولد (شمسی)</label>
+              <input 
+                required className="w-full bg-[#222] border-none p-4 rounded-2xl outline-none focus:ring-2 ring-blue-600 transition-all text-right"
+                placeholder="۱۳۷۰/۰۱/۰۱"
+                onChange={e => setCustomer({...customer, dob: e.target.value})}
+              />
+            </div>
+            <button 
+              disabled={loading}
+              className="w-full bg-blue-700 hover:bg-blue-600 py-4 rounded-2xl font-bold mt-4 shadow-xl shadow-blue-900/20 active:scale-95 transition-all"
+            >
+              {loading ? "در حال پردازش..." : "ورود به فضا"}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#0a0a0a] text-stone-200 pb-28 font-sans" dir="rtl">
+      {/* Header */}
+      <header className="sticky top-0 bg-[#0a0a0a]/90 backdrop-blur-md border-b border-white/5 p-5 z-40 flex justify-between items-center">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 bg-blue-600 rounded flex items-center justify-center font-black text-white italic">!</div>
+          <span className="text-xs font-bold tracking-[0.2em]">CAFE!N SPACE</span>
+        </div>
+        <div className="flex gap-4">
+          <button onClick={() => setStep('home')} className={`text-xs ${step === 'home' ? 'text-blue-500 underline underline-offset-8' : 'text-stone-500'}`}>خانه</button>
+          <div className="relative">
+            <ShoppingCart className="w-5 h-5 text-stone-400" />
+            {cart.length > 0 && <span className="absolute -top-2 -right-2 bg-blue-600 w-4 h-4 rounded-full text-[9px] flex items-center justify-center font-bold">{cart.length}</span>}
+          </div>
+        </div>
+      </header>
+
+      {/* Content */}
+      <main className="max-w-md mx-auto p-6">
+        {step === 'home' && (
+          <div className="animate-in fade-in duration-700">
+            <div className="mb-10 bg-gradient-to-br from-[#1a1a1a] to-[#0a0a0a] p-8 rounded-[2.5rem] border border-white/5 shadow-2xl">
+               <h2 className="text-2xl font-bold text-white mb-2">سلام، {customer.name.split(' ')[0]}</h2>
+               <p className="text-xs text-stone-500 leading-6">به دنیای مدرن Cafe!n خوش آمدید. آماده‌اید تا طعم‌های جدید را در فضای صنعتی ما تجربه کنید؟</p>
+            </div>
+            
+            <div className="grid grid-cols-2 gap-4">
+               <button onClick={() => setStep('menu')} className="bg-[#151515] p-6 rounded-3xl border border-white/5 flex flex-col justify-between h-40 hover:border-blue-500/30 transition-all text-right group">
+                  <div className="w-10 h-10 bg-blue-600/10 rounded-full flex items-center justify-center group-hover:bg-blue-600 transition-colors">
+                    <Coffee className="w-5 h-5 text-blue-500 group-hover:text-white" />
+                  </div>
+                  <span className="font-bold text-sm">منوی سفارش</span>
+               </button>
+               <button onClick={() => setStep('reserve')} className="bg-[#151515] p-6 rounded-3xl border border-white/5 flex flex-col justify-between h-40 hover:border-blue-500/30 transition-all text-right group">
+                  <div className="w-10 h-10 bg-stone-800 rounded-full flex items-center justify-center group-hover:bg-blue-600 transition-colors">
+                    <MapPin className="w-5 h-5 text-stone-400 group-hover:text-white" />
+                  </div>
+                  <span className="font-bold text-sm">رزرو میز</span>
+               </button>
+            </div>
+          </div>
+        )}
+
+        {step === 'menu' && (
+          <div className="space-y-6 animate-in slide-in-from-bottom-5 duration-500">
+            <div className="flex justify-between items-end">
+              <h2 className="text-xl font-bold border-r-4 border-blue-600 pr-3">منوی Cafe!n</h2>
+              <button onClick={() => setStep('home')} className="text-[10px] text-stone-500 flex items-center gap-1"><ArrowRight className="w-3 h-3" /> بازگشت</button>
+            </div>
+            <div className="space-y-3">
+              {menuItems.map(item => (
+                <div key={item.id} className="bg-[#121212] border border-white/5 p-4 rounded-3xl flex justify-between items-center shadow-lg">
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 bg-stone-800 rounded-2xl flex items-center justify-center text-xl shadow-inner">{item.icon}</div>
+                    <div>
+                      <h4 className="text-sm font-bold text-white">{item.name}</h4>
+                      <p className="text-[9px] text-stone-500 mt-1">{item.desc}</p>
+                    </div>
+                  </div>
+                  <button onClick={() => addToCart(item)} className="bg-blue-600/10 text-blue-400 text-[10px] px-4 py-2 rounded-xl font-bold border border-blue-500/10 hover:bg-blue-600 hover:text-white transition-all">
+                    {item.price.toLocaleString('fa-IR')}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {step === 'reserve' && (
+          <div className="space-y-6 animate-in slide-in-from-bottom-5 duration-500">
+             <h2 className="text-xl font-bold border-r-4 border-blue-600 pr-3">رزرو میز صنعتی</h2>
+             <div className="bg-[#111] p-8 rounded-[3rem] border border-white/5 grid grid-cols-3 gap-5">
+                {['T1','T2','T3','T4','T5','T6'].map(t => (
+                  <button 
+                    key={t}
+                    onClick={() => setSelectedSeat(t)}
+                    className={`aspect-square rounded-2xl border flex items-center justify-center font-bold text-xs transition-all shadow-xl
+                      ${selectedSeat === t ? 'bg-blue-700 border-blue-400 text-white scale-110 shadow-blue-900/40' : 'bg-stone-900 border-white/5 text-stone-600'}
+                    `}
+                  >
+                    {t}
+                  </button>
+                ))}
+             </div>
+             <button 
+                disabled={!selectedSeat}
+                onClick={() => setStep('menu')} 
+                className={`w-full py-4 rounded-2xl font-bold shadow-xl transition-all ${selectedSeat ? 'bg-blue-700 text-white' : 'bg-stone-800 text-stone-600 cursor-not-allowed'}`}
+             >
+                ادامه به انتخاب منو
+             </button>
+          </div>
+        )}
+
+        {step === 'payment' && (
+          <div className="space-y-6 animate-in slide-in-from-bottom-5 duration-500">
+             <h2 className="text-xl font-bold border-r-4 border-blue-600 pr-3">تایید نهایی و پرداخت</h2>
+             <div className="bg-[#151515] p-6 rounded-[2.5rem] border border-white/5 space-y-5">
+                <div className="space-y-3">
+                   {cart.map((item, i) => (
+                     <div key={i} className="flex justify-between text-xs text-stone-400">
+                        <span>{item.name}</span>
+                        <span>{item.price.toLocaleString('fa-IR')} ت</span>
+                     </div>
+                   ))}
+                   <div className="pt-3 border-t border-white/5 flex justify-between font-bold text-white">
+                      <span>قابل پرداخت:</span>
+                      <span className="text-blue-500 text-lg">{totalAmount.toLocaleString('fa-IR')} تومان</span>
+                   </div>
+                </div>
+
+                <div className="bg-blue-950/20 border border-blue-500/20 p-5 rounded-3xl text-center space-y-3">
+                   <p className="text-[10px] text-blue-400 font-bold">کارت تجارت (Cafe!n Space):</p>
+                   <div className="flex items-center justify-center gap-3">
+                      <p className="text-lg font-bold tracking-widest text-white">۵۸۵۹ ۸۳۱۱ ۲۷۵۹ ۳۱۸۳</p>
+                      <button onClick={() => {navigator.clipboard.writeText('5859831127593183'); alert('کپی شد');}} className="p-2 bg-blue-600/20 rounded-lg">
+                        <Copy className="w-4 h-4 text-blue-400" />
+                      </button>
+                   </div>
+                </div>
+
+                <div className="flex gap-3 bg-stone-900/50 p-4 rounded-2xl">
+                   <Info className="w-5 h-5 text-stone-600 shrink-0" />
+                   <p className="text-[9px] text-stone-500 leading-5">
+                     آرش یوسفی عزیز، لطفاً پس از واریز مبلغ، دکمه تایید نهایی را لمس کنید. اطلاعات سفارش شما شامل شماره میز {selectedSeat} در سیستم ما ثبت خواهد شد.
+                   </p>
+                </div>
+             </div>
+             <button 
+                disabled={loading}
+                onClick={handleFinalize}
+                className="w-full bg-green-700 hover:bg-green-600 py-4 rounded-2xl font-bold shadow-xl shadow-green-950/30 flex justify-center active:scale-95 transition-all"
+             >
+                {loading ? "در حال ثبت سفارش..." : "تایید پرداخت و ارسال"}
+             </button>
+          </div>
+        )}
+      </main>
+
+      {/* Cart Quick Access */}
+      {cart.length > 0 && step !== 'payment' && step !== 'success' && (
+        <div className="fixed bottom-8 inset-x-6 z-50 animate-in slide-in-from-bottom-10">
+           <button 
+            onClick={() => setStep('payment')}
+            className="w-full bg-blue-700 p-5 rounded-[2rem] shadow-2xl flex justify-between items-center border border-blue-500/30 active:scale-95 transition-all"
+           >
+              <div className="flex items-center gap-3">
+                 <div className="bg-white/20 w-6 h-6 rounded-lg flex items-center justify-center text-[10px] font-bold">{cart.length}</div>
+                 <span className="font-bold text-sm">تکمیل و پرداخت</span>
+              </div>
+              <span className="text-sm font-bold">{totalAmount.toLocaleString('fa-IR')} تومان</span>
+           </button>
+        </div>
+      )}
+
+      {/* Success Modal */}
+      {step === 'success' && (
+        <div className="fixed inset-0 bg-black z-[100] flex items-center justify-center p-8 text-center animate-in zoom-in duration-500">
+           <div className="max-w-xs">
+              <div className="w-20 h-20 bg-green-500/20 border-2 border-green-500 rounded-full flex items-center justify-center mx-auto mb-6 shadow-2xl shadow-green-500/40">
+                 <CheckCircle className="w-10 h-10 text-green-500" />
+              </div>
+              <h2 className="text-2xl font-bold mb-4">ثبت نهایی شد!</h2>
+              <p className="text-sm text-stone-500 leading-7 mb-10">
+                سفارش شما با موفقیت در سیستم **Cafe!n Space** ثبت گردید. <br/>
+                اطلاعات به ایمیل و شماره مدیر ارسال شد. <br/>
+                منتظر شما در میز {selectedSeat} هستیم.
+              </p>
+              <button onClick={() => location.reload()} className="w-full bg-white text-black py-4 rounded-2xl font-bold shadow-xl">بازگشت به خانه</button>
+           </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default App;
+
